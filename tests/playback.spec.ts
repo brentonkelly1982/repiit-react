@@ -210,3 +210,52 @@ test("wake locks are released on pause, including a late grant, and on exit", as
   await click(p, "Close");
   await expect(p.locator("body")).toHaveAttribute("data-released", "2");
 });
+
+test("Settings survives a failed first voice lookup and recovers without a reload", async ({
+  page: p,
+}) => {
+  await p.addInitScript(() => {
+    let first = true;
+    Object.defineProperty(window, "speechSynthesis", {
+      value: Object.assign(new EventTarget(), {
+        getVoices() {
+          if (first) {
+            first = false;
+            throw new DOMException("Unavailable", "NotAllowedError");
+          }
+          return [{ name: "Coach", lang: "en-US", voiceURI: "coach" }];
+        },
+      }),
+    });
+  });
+  await home(p);
+  await click(p, "Settings");
+  await expect(p.locator("select option")).toHaveText(["System default"]);
+  await click(p, "Export");
+  await expect(p.getByLabel("Workout backup")).not.toHaveValue("");
+  await p.evaluate(() =>
+    speechSynthesis.dispatchEvent(new Event("voiceschanged")),
+  );
+  await expect(p.locator("select option")).toHaveText([
+    "System default",
+    "Coach (en-US)",
+  ]);
+  await click(p, "Close");
+  await expect(p.locator("article")).toHaveCount(5);
+});
+
+test("Settings opens and closes with a partial speech API", async ({
+  page: p,
+}) => {
+  await p.addInitScript(() => {
+    Object.defineProperty(window, "speechSynthesis", {
+      value: { getVoices: () => [] },
+    });
+  });
+  await home(p);
+  await click(p, "Settings");
+  await expect(button(p, "Test voice")).toBeDisabled();
+  await click(p, "Close");
+  await click(p, "Settings");
+  await expect(p.getByLabel("Workout backup")).toBeVisible();
+});

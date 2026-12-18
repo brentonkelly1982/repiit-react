@@ -10,14 +10,7 @@ import {
 } from "lucide-react";
 import { type Workout, type Data, type Entry, sequence, clock } from "./data";
 import { Dialog } from "./ui";
-export function speak(text: string, voice: string) {
-  if (!window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const msg = new SpeechSynthesisUtterance(text);
-  msg.voice =
-    speechSynthesis.getVoices().find((v) => v.voiceURI === voice) ?? null;
-  speechSynthesis.speak(msg);
-}
+import { cancelSpeech, speak } from "./speech";
 export function Player({
   w,
   data,
@@ -103,7 +96,7 @@ export function Player({
           : "Workout complete. Nice work!",
         data.voice,
       );
-    return () => window.speechSynthesis?.cancel();
+    return cancelSpeech;
   }, [i, audio, !!start]);
   useEffect(() => {
     if (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { defaultWorkouts } from "./default-workouts";
 import { copy, type Data, type Workout } from "./data";
-import { speak } from "./player";
+import { getSpeech, getVoices, speak } from "./speech";
 import { Dialog } from "./ui";
 export function Settings({
   data,
@@ -12,16 +12,41 @@ export function Settings({
   update: (patch: Partial<Data>) => Promise<boolean>;
   close: () => void;
 }) {
-  const [voices, set] = useState<SpeechSynthesisVoice[]>([]),
+  const [speech] = useState(getSpeech);
+  const [voices, setVoices] = useState<
+      Pick<SpeechSynthesisVoice, "name" | "lang" | "voiceURI">[]
+    >([]),
     [value, write] = useState(""),
     [status, report] = useState("");
   useEffect(() => {
-    const refresh = () => set(window.speechSynthesis?.getVoices() || []);
+    if (!speech) return;
+    const refresh = () => {
+      try {
+        setVoices(
+          getVoices(speech).map(({ name, lang, voiceURI }) => ({
+            name,
+            lang,
+            voiceURI,
+          })),
+        );
+      } catch {
+        setVoices([]);
+      }
+    };
     refresh();
-    window.speechSynthesis?.addEventListener("voiceschanged", refresh);
-    return () =>
-      window.speechSynthesis?.removeEventListener("voiceschanged", refresh);
-  }, []);
+    try {
+      speech.addEventListener?.("voiceschanged", refresh);
+    } catch {
+      return;
+    }
+    return () => {
+      try {
+        speech.removeEventListener?.("voiceschanged", refresh);
+      } catch {
+        // Some browsers restrict access after initialization.
+      }
+    };
+  }, [speech]);
   async function add(items: Workout[]) {
     if (!Array.isArray(items) || !items.length) throw Error();
     if (!(await update({ workouts: [...data.workouts, ...items.map(copy)] })))
@@ -55,7 +80,7 @@ export function Settings({
       </label>
       <button
         className="outline"
-        disabled={!window.speechSynthesis}
+        disabled={!speech?.speak}
         onClick={() =>
           speak("Get ready. Your workout starts in five seconds.", data.voice)
         }
